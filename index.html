@@ -258,7 +258,40 @@ if(!localStorage.getItem(KEY+'_longOrderFixed')){
 }
 function esc(s=''){return String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
 function money(n){return '$'+Number(n||0).toLocaleString('zh-TW')}
-function photosHTML(p){return p?.length?`<div class="photo-grid">${p.map(x=>`<img src="${x}">`).join('')}</div>`:''}
+function photosHTML(p,group=''){return p?.length?`<div class="photo-grid">${p.map((x,i)=>`<img src="${x}" onclick='viewPhoto(this.src,db.ledgers[2][${Number(String(group).replace('long-',''))||0}].photos)' title="點擊查看大圖">`).join('')}</div>`:''}
+let photoViewerList=[],photoViewerIndex=0;
+function viewPhoto(src,list=null){
+ photoViewerList=Array.isArray(list)&&list.length?list:[src];
+ photoViewerIndex=Math.max(0,photoViewerList.indexOf(src));
+ if(photoViewerIndex<0)photoViewerIndex=0;
+ renderPhotoViewer();
+}
+function renderPhotoViewer(){
+ const old=document.getElementById('photoLightbox');if(old)old.remove();
+ if(!photoViewerList.length)return;
+ const box=document.createElement('div');box.id='photoLightbox';
+ box.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:56px 16px 70px;touch-action:pan-y';
+ box.innerHTML=`<button id="photoClose" style="position:absolute;right:16px;top:12px;font-size:28px;color:#fff;background:transparent;border:0;padding:8px">✕</button>
+ <button id="photoPrev" style="position:absolute;left:8px;top:50%;transform:translateY(-50%);font-size:34px;color:#fff;background:rgba(0,0,0,.35);border:0;padding:12px" ${photoViewerIndex===0?'disabled':''}>‹</button>
+ <img id="photoViewerImage" style="max-width:100%;max-height:78vh;object-fit:contain;border-radius:10px">
+ <button id="photoNext" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:34px;color:#fff;background:rgba(0,0,0,.35);border:0;padding:12px" ${photoViewerIndex===photoViewerList.length-1?'disabled':''}>›</button>
+ <div style="position:absolute;bottom:22px;color:#fff;font-size:14px">${photoViewerIndex+1} / ${photoViewerList.length}</div>`;
+ box.querySelector('#photoViewerImage').src=photoViewerList[photoViewerIndex];
+ box.querySelector('#photoClose').onclick=closePhotoViewer;
+ box.querySelector('#photoPrev').onclick=()=>movePhotoViewer(-1);
+ box.querySelector('#photoNext').onclick=()=>movePhotoViewer(1);
+ let touchX=0;
+ box.addEventListener('touchstart',e=>{touchX=e.changedTouches[0].clientX},{passive:true});
+ box.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-touchX;if(Math.abs(dx)>45)movePhotoViewer(dx<0?1:-1)},{passive:true});
+ box.addEventListener('click',e=>{if(e.target===box)closePhotoViewer()});
+ document.body.appendChild(box);
+}
+function movePhotoViewer(delta){
+ const next=photoViewerIndex+delta;
+ if(next<0||next>=photoViewerList.length)return;
+ photoViewerIndex=next;renderPhotoViewer();
+}
+function closePhotoViewer(){const box=document.getElementById('photoLightbox');if(box)box.remove()}
 let lastPageView={type:'categories'};
 function enterPage(i,fromCategoryId=null){lastPageView=fromCategoryId?{type:'category',id:fromCategoryId}:{type:'categories'};showTab(i)}
 function goBack(){if(lastPageView.type==='category'&&lastPageView.id){openCategory(lastPageView.id)}else showCategories()}
@@ -392,17 +425,17 @@ function longTerm(){
  });
  const visible=sorted.filter(({x})=>!currentSearch||JSON.stringify(x).toLowerCase().includes(currentSearch.toLowerCase()));
  document.getElementById('main').innerHTML=pageNav()+`
- <section class="panel"><div class="hero-title"><h2>📦 長期資助</h2><button class="pixel red" onclick="addLong()">＋ 新增</button></div><div class="money">${money(data.reduce((s,x)=>s+x.price,0))}</div><div class="small">週邊總支出</div>
+ <section class="panel"><div class="hero-title"><h2>📦 長期資助</h2><button class="pixel red" onclick="addLong()">＋ 新增</button></div><div class="money">${money(data.reduce((s,x)=>s+(+x.price||0)+(+x.shipping||0)+(+x.secondPay||0),0))}</div><div class="small">週邊總支出</div>
  <div class="sortbar"><span>排序：</span><button class="pixel ${longSortOrder==='desc'?'blue':''}" onclick="setLongSort('desc')">新到舊</button><button class="pixel ${longSortOrder==='asc'?'blue':''}" onclick="setLongSort('asc')">舊到新</button></div>
  ${searchBar('搜尋長期資助')}</section>
  <section class="list">${visible.length?visible.map(({x,i})=>`
  <article class="card"><div class="card-head" onclick="toggle('long-${i}')"><div class="left">${x.photos?.[0]?`<img class="thumb" src="${x.photos[0]}">`:''}<div><div class="title">${esc(x.name)}</div><div><span class="badge ${x.status==='已收到'?'green':x.status==='已出貨'?'blue':'yellow'}">${esc(x.status||'未出貨')}</span><span class="small" style="margin-left:8px">💰 已付款 ${money(x.paid)}</span></div><div class="small" style="margin-top:4px">${x.purchaseTime?`🕐 ${esc(x.purchaseTime.replace('T',' '))}`:'🕐 未填購買時間'}</div></div></div><span>▼</span></div>
- <div class="details" id="long-${i}">${x.purchaseTime?`<div class="small">購買時間：${esc(x.purchaseTime.replace('T',' '))}</div>`:''}<div class="small">取貨平台：${esc(x.platform||'—')}　｜　購買物品：${esc(x.item||'—')}</div><div class="small">賣家：${esc(x.seller||'—')}　｜　賣家來源：${esc(x.source||'—')}</div><div class="row"><div class="statbox">商品<br><strong>${money(x.price)}</strong></div><div class="statbox">已付款<br><strong>${money(x.paid)}</strong></div></div>
- ${x.price+x.shipping-x.paid>0?`<div class="warn">⚠️ 未付款 <strong>${money(x.price+x.shipping-x.paid)}</strong></div>`:`<div class="ok">✓ 已付款完成</div>`}
- ${photosHTML(x.photos)}<p>${esc(x.note||'')}</p><div class="actions"><button class="pixel blue" onclick="addLong(${i})">編輯</button><button class="pixel" onclick="delLong(${i})">刪除</button></div></div></article>`).join(''):`<div class="empty">還沒有長期資助項目。</div>`}</section>`
+ <div class="details" id="long-${i}">${x.purchaseTime?`<div class="small">購買時間：${esc(x.purchaseTime.replace('T',' '))}</div>`:''}<div class="small">取貨平台：${esc(x.platform||'—')}　｜　購買物品：${esc(x.item||'—')}</div><div class="small">賣家：${esc(x.seller||'—')}　｜　賣家來源：${esc(x.source||'—')}</div><div class="row"><div class="statbox">商品<br><strong>${money(x.price)}</strong></div><div class="statbox">二補<br><strong>${money(x.secondPay||0)}</strong></div><div class="statbox">已付款<br><strong>${money(x.paid)}</strong></div></div><div class="small">運費：${money(x.shipping||0)}　｜　應付總額：${money((+x.price||0)+(+x.shipping||0)+(+x.secondPay||0))}</div>
+ ${(+x.price||0)+(+x.shipping||0)+(+x.secondPay||0)-(+x.paid||0)>0?`<div class="warn">⚠️ 未付款 <strong>${money((+x.price||0)+(+x.shipping||0)+(+x.secondPay||0)-(+x.paid||0))}</strong></div>`:`<div class="ok">✓ 已付款完成</div>`}
+ ${photosHTML(x.photos,'long-'+i)}<p>${esc(x.note||'')}</p><div class="actions"><button class="pixel blue" onclick="addLong(${i})">編輯</button><button class="pixel" onclick="delLong(${i})">刪除</button></div></div></article>`).join(''):`<div class="empty">還沒有長期資助項目。</div>`}</section>`
 }
 function addLong(idx=null){
- const x=idx===null?{platform:'',item:'',name:'',seller:'',source:'',purchaseTime:'',price:0,shipping:0,paid:0,status:'未出貨',photos:[],note:''}:{platform:'',item:'',seller:'',source:'',purchaseTime:'',...db.ledgers[2][idx]};
+ const x=idx===null?{platform:'',item:'',name:'',seller:'',source:'',purchaseTime:'',price:0,shipping:0,secondPay:0,paid:0,status:'未出貨',photos:[],note:''}:{platform:'',item:'',seller:'',source:'',purchaseTime:'',...db.ledgers[2][idx]};
  openModal(idx===null?'新增長期資助':'編輯長期資助',`
  <div class="field"><label>購買時間</label><input id="purchaseTime" type="datetime-local" value="${esc(x.purchaseTime||'')}"></div>
  <div class="field"><label>取貨平台</label><input id="pplatform" value="${esc(x.platform||'')}"></div>
@@ -410,17 +443,26 @@ function addLong(idx=null){
  <div class="field"><label>週邊名稱</label><input id="pn" value="${esc(x.name)}"></div>
  <div class="row"><div class="field"><label>賣家</label><input id="pseller" value="${esc(x.seller||'')}"></div><div class="field"><label>賣家來源</label><input id="psource" value="${esc(x.source||'')}"></div></div>
  <div class="row"><div class="field"><label>商品價格</label><input id="pp" type="number" value="${x.price}"></div><div class="field"><label>運費</label><input id="ps" type="number" value="${x.shipping}"></div></div>
+ <div class="field"><label>二補金額</label><input id="psecond" type="number" min="0" value="${x.secondPay||0}" placeholder="沒有二補可填 0"></div>
  <div class="field"><label>已付款金額</label><input id="paid" type="number" value="${x.paid}"></div><div class="field"><label>收貨狀態</label><select id="status"><option ${x.status==='未出貨'?'selected':''}>未出貨</option><option ${x.status==='已出貨'?'selected':''}>已出貨</option><option ${x.status==='已收到'?'selected':''}>已收到</option></select></div>
- <div class="field"><label>照片（可多張，會自動壓縮）</label><input id="pph" type="file" accept="image/*" multiple></div><div class="field"><label>備註</label><textarea id="pnote">${esc(x.note)}</textarea></div>
+ <div class="field"><label>照片（可多張；新增照片會保留原有照片）</label>${x.photos?.length?`<div class="photo-grid" style="margin:8px 0">${x.photos.map((src,i)=>`<div style="position:relative"><img src="${src}" onclick='viewPhoto(this.src,db.ledgers[2][${idx}].photos)' title="點擊查看大圖"><button type="button" class="pixel" style="width:100%;margin-top:4px" onclick="removeLongPhoto(${idx},${i})">🗑 刪除照片</button></div>`).join('')}</div><div class="small">目前已有 ${x.photos.length} 張照片</div>`:'<div class="small">尚未加入照片</div>'}<input id="pph" type="file" accept="image/*" multiple></div><div class="field"><label>備註</label><textarea id="pnote">${esc(x.note)}</textarea></div>
  <button class="pixel green" onclick="saveLong(${idx===null?-1:idx})">儲存</button>`)
+}
+function removeLongPhoto(idx,photoIndex){
+ const item=db.ledgers[2][idx];
+ if(!item||!Array.isArray(item.photos)||!item.photos[photoIndex])return;
+ if(!confirm('確定刪除這張照片嗎？'))return;
+ item.photos.splice(photoIndex,1);
+ save();
+ addLong(idx);
 }
 function saveLong(idx){
  const f=document.getElementById('pph').files, old=idx<0?{photos:[]}:db.ledgers[2][idx];
- addPhotos(f,photos=>{const price=+document.getElementById('pp').value||0,shipping=+document.getElementById('ps').value||0;
+ addPhotos(f,photos=>{const price=+document.getElementById('pp').value||0,shipping=+document.getElementById('ps').value||0,secondPay=+document.getElementById('psecond').value||0;
  const statusEl=document.getElementById('status');
  const status=statusEl.options[statusEl.selectedIndex].value;
- const paid=status==='已收到'?price+shipping:(+document.getElementById('paid').value||0);
- const x={purchaseTime:document.getElementById('purchaseTime').value,platform:document.getElementById('pplatform').value,item:document.getElementById('pitem').value,name:document.getElementById('pn').value,seller:document.getElementById('pseller').value,source:document.getElementById('psource').value,price,shipping,paid,status,photos:photos.length?photos:old.photos,note:document.getElementById('pnote').value};
+ const paid=status==='已收到'?price+shipping+secondPay:(+document.getElementById('paid').value||0);
+ const x={purchaseTime:document.getElementById('purchaseTime').value,platform:document.getElementById('pplatform').value,item:document.getElementById('pitem').value,name:document.getElementById('pn').value,seller:document.getElementById('pseller').value,source:document.getElementById('psource').value,price,shipping,secondPay,paid,status,photos:[...(Array.isArray(old.photos)?old.photos:[]),...photos],note:document.getElementById('pnote').value};
  if(idx<0)db.ledgers[2].push(x);else db.ledgers[2][idx]=x;
  save();closeModal();longTerm()})
 }
@@ -759,6 +801,39 @@ function editMemory(id=null){
 function saveMemory(id){const old=id?db.memoryNotes.find(x=>x.id===id):null,f=document.getElementById('mimage').files[0];const done=img=>{const x={id:id||uid('memory'),folderId:document.getElementById('mfolder').value,title:document.getElementById('mtitle').value.trim()||'未命名記憶',date:document.getElementById('mdate').value||new Date().toISOString().slice(0,10),content:noteTextToSafe(document.getElementById('meditor').innerHTML),image:img||old?.image||'',createdAt:old?.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString()};const i=db.memoryNotes.findIndex(v=>v.id===x.id);if(i<0)db.memoryNotes.unshift(x);else db.memoryNotes[i]=x;save();closeModal();memoryPage()};if(f)compressImage(f,1200,.68,done);else done('')}
 function deleteMemory(id){if(confirm('刪除這篇混沌記憶？')){db.memoryNotes=db.memoryNotes.filter(x=>x.id!==id);save();closeModal();memoryPage()}}
 
+
+// ===== 儲存空間管理 =====
+function scanStoredImages(value, seen=new Set()){
+ let count=0, bytes=0;
+ if(typeof value==='string' && value.startsWith('data:image/')){
+   if(!seen.has(value)){seen.add(value);count++;const b64=value.slice(value.indexOf(',')+1);bytes+=Math.floor(b64.length*3/4);}
+   return {count,bytes};
+ }
+ if(Array.isArray(value)){for(const item of value){const r=scanStoredImages(item,seen);count+=r.count;bytes+=r.bytes;}return {count,bytes};}
+ if(value&&typeof value==='object'){for(const item of Object.values(value)){const r=scanStoredImages(item,seen);count+=r.count;bytes+=r.bytes;}}
+ return {count,bytes};
+}
+function formatStorageBytes(n){
+ if(!Number.isFinite(n)||n<=0)return '0 KB';
+ const units=['B','KB','MB','GB'];let i=0;while(n>=1024&&i<units.length-1){n/=1024;i++;}
+ return `${n.toFixed(i===0?0:2)} ${units[i]}`;
+}
+async function storagePage(){
+ const main=document.getElementById('main');
+ main.innerHTML=pageNav()+`<section class="panel"><div class="hero-title"><h2>🧺 儲存空間管理</h2><button class="pixel blue" onclick="storagePage()">↻ 重新整理</button></div><p class="small">正在檢查照片與 App 儲存空間……</p><div id="storageStats" class="empty">請稍候</div></section><section class="panel"><h3>📌 小提醒</h3><p class="small">照片會保存在這個 App 的瀏覽器儲存空間中，不會自動上傳雲端。請定期使用 App 的備份功能，換手機或重新安裝前也要先備份。</p><p class="small">這裡顯示的是估算值；瀏覽器回報的整體用量可能也包含其他網站資料與快取，並非全部都是照片。</p></section>`;
+ const imgs=scanStoredImages(db);
+ let usage=null,quota=null;
+ try{if(navigator.storage?.estimate){const e=await navigator.storage.estimate();usage=e.usage??null;quota=e.quota??null;}}catch(e){}
+ const target=document.getElementById('storageStats');if(!target)return;
+ const pct=usage&&quota?Math.min(100,usage/quota*100):null;
+ target.className='';target.innerHTML=`<div class="home-grid">
+ <article class="goal"><div class="small">🖼️ 已儲存圖片</div><div class="price">${imgs.count} 張</div><div class="small">依目前 App 資料中可辨識的圖片計算</div></article>
+ <article class="goal"><div class="small">📦 圖片估計大小</div><div class="price">${formatStorageBytes(imgs.bytes)}</div><div class="small">依圖片資料估算，實際占用可能略有差異</div></article>
+ <article class="goal"><div class="small">💾 瀏覽器整體已用空間</div><div class="price">${usage===null?'瀏覽器不支援':formatStorageBytes(usage)}</div><div class="small">可能包含其他網站資料及快取</div></article>
+ <article class="goal"><div class="small">🗃️ 瀏覽器回報可用額度</div><div class="price">${quota===null?'無法取得':formatStorageBytes(quota)}</div>${pct===null?'':`<div class="small">已使用約 ${pct.toFixed(1)}%</div>`}</article>
+ </div>`;
+}
+
 // ===== 分類首頁 =====
 const PAGE_META=[
  {id:0,name:'🔮 預知未來',fn:0},{id:1,name:'🏠 許願筆記',fn:1},{id:2,name:'🧳 忘東忘西',fn:2},{id:3,name:'🌀 混沌記憶',fn:3},
@@ -785,7 +860,7 @@ function futureHomeCard(){
 
 function showCategories(){
  currentTab=-1;lastPageView={type:'categories'};document.getElementById('tabs').style.display='none';
- document.getElementById('main').innerHTML=`<section class="panel"><div class="home-category-head"><div><h2>📚 潘朵拉的寶盒</h2><p class="small">選一個分類，進去找你的頁面。</p></div><button class="pixel red" onclick="editCategory()">＋ 新增分類</button></div></section><section class="category-grid">${futureHomeCard()}${db.categories.map(c=>`<article class="category-card" onclick="openCategory('${c.id}')"><div><h3>${esc(c.name)}</h3><div class="category-pages">${c.pages.length?c.pages.map(id=>`<div class="category-page-line">${esc(pageMeta(id).name)}</div>`).join(''):'<div class="small">尚未加入頁面</div>'}</div></div><div class="category-actions"><button class="pixel" onclick="event.stopPropagation();deleteCategory('${c.id}')">刪除</button></div></article>`).join('')}</section>`;
+ document.getElementById('main').innerHTML=`<section class="panel"><div class="home-category-head"><div><h2>📚 潘朵拉的寶盒</h2><p class="small">選一個分類，進去找你的頁面。</p></div><div class="actions"><button class="pixel blue" onclick="storagePage()">🧺 儲存空間</button><button class="pixel red" onclick="editCategory()">＋ 新增分類</button></div></div></section><section class="category-grid">${[...db.categories].sort((a,b)=>{const order={money:0,drama:1};return (order[a.id]??2)-(order[b.id]??2)}).map(c=>`<article class="category-card" onclick="openCategory('${c.id}')"><div><h3>${esc(c.name)}</h3><div class="category-pages">${c.pages.length?c.pages.map(id=>`<div class="category-page-line">${esc(pageMeta(id).name)}</div>`).join(''):'<div class="small">尚未加入頁面</div>'}</div></div><div class="category-actions"><button class="pixel" onclick="event.stopPropagation();deleteCategory('${c.id}')">刪除</button></div></article>`).join('')}${futureHomeCard()}</section>`;
 }
 
 function openCategory(id){const c=db.categories.find(x=>x.id===id);if(!c)return;lastPageView={type:'categories'};document.getElementById('main').innerHTML=`<div class="page-nav"><button class="pixel" onclick="showCategories()">← 上一頁</button><button class="pixel" onclick="showCategories()">⌂ 分類首頁</button></div><section class="panel"><div class="home-category-head"><div><h2>${esc(c.name)}</h2><p class="small">這個分類裡的頁面。</p></div><button class="pixel blue" onclick="editCategory('${c.id}')">✎ 改名稱／頁面</button></div></section><section class="page-grid">${c.pages.map(id=>{const p=pageMeta(id);return `<article class="page-card" onclick="enterPage(${p.id},'${c.id}')"><h3>${esc(p.name)}</h3><small>點擊進入</small></article>`}).join('')||'<div class="empty">這個分類還沒有頁面。</div>'}</section>`}
